@@ -73,7 +73,7 @@ rightDragScrollWatchdog = hs.timer.doEvery(5, function()
 end)
 
 -- =========================================================
--- マウスのサイドボタンで拡大 / 縮小（拡大: 前面アプリのメニュー項目 / 縮小: ⌘-）
+-- マウスのサイドボタンで拡大 / 縮小（前面アプリの「拡大」「縮小」メニュー項目を選ぶ）
 --   左クリック横の奥側（進む） = 拡大 / 手前側（戻る） = 縮小
 --   ※ブラウザの戻る/進むはボタンでは使えなくなる（⌘[ / ⌘] で代用）
 -- =========================================================
@@ -81,35 +81,42 @@ end)
 local ZOOM_IN_BUTTON = 4   -- 奥側のボタン（進む）
 local ZOOM_OUT_BUTTON = 3  -- 手前側のボタン（戻る）
 
--- 拡大はキー（⌘= / ⌘+）を送っても効かないアプリがあるため、メニュー項目を直接選ぶ。
--- 見つからないアプリだけキーにフォールバックする。縮小は ⌘- で問題なく効くのでキーのまま。
-local ZOOM_IN_MENU_TITLES = {
-  "Increase Font Size", "Zoom In", "Zoom in", "Bigger", "Make Text Bigger",
-  "拡大", "ズームイン", "フォントサイズを大きく",
+-- 拡大/縮小はキー（⌘= / ⌘+ / ⌘-）を送ると、効かないアプリ（Ghostty の拡大など）や、
+-- キーとメニューで拡大対象が変わるアプリ（Orca: キーはターミナルだけ、メニューはアプリ全体）があるため、
+-- 前面アプリのメニュー項目を直接選ぶ。見つからないアプリだけキーにフォールバックする。
+-- Electron 製アプリ（Orca など）は「ズームイン<Tab>⌘=」のように後ろにショートカット表記が付くので、
+-- 名前の後ろに空白以降が続いても一致する正規表現で探す。
+local ZOOM_MENU_TITLES = {
+  ["in"] = {
+    "Increase Font Size", "Zoom In", "Zoom in", "Bigger", "Make Text Bigger",
+    "拡大", "ズームイン", "フォントサイズを大きく",
+  },
+  ["out"] = {
+    "Decrease Font Size", "Zoom Out", "Zoom out", "Smaller", "Make Text Smaller",
+    "縮小", "ズームアウト", "フォントサイズを小さく",
+  },
 }
+local ZOOM_FALLBACK_KEY = { ["in"] = "=", ["out"] = "-" }
 
-local function key(mods, k)
-  hs.eventtap.event.newKeyEvent(mods, k, true):post()
-  hs.eventtap.event.newKeyEvent(mods, k, false):post()
-end
-
-local function zoomIn()
+local function zoom(direction)
   local app = hs.application.frontmostApplication()
   if app then
-    for _, title in ipairs(ZOOM_IN_MENU_TITLES) do
-      local item = app:findMenuItem(title)
+    for _, title in ipairs(ZOOM_MENU_TITLES[direction]) do
+      local pattern = "^" .. title .. "(\\s.*)?$"
+      local item = app:findMenuItem(pattern, true)
       if item and item.enabled then
-        app:selectMenuItem(title)
+        app:selectMenuItem(pattern, true)
         return
       end
     end
   end
-  key({ "cmd" }, "=")
+  local k = ZOOM_FALLBACK_KEY[direction]
+  hs.eventtap.event.newKeyEvent({ "cmd" }, k, true):post()
+  hs.eventtap.event.newKeyEvent({ "cmd" }, k, false):post()
 end
 
-local function zoomOut()
-  key({ "cmd" }, "-")
-end
+local function zoomIn() zoom("in") end
+local function zoomOut() zoom("out") end
 
 sideButtonZoom = hs.eventtap.new({ types.otherMouseDown, types.otherMouseUp }, function(e)
   local b = e:getProperty(props.mouseEventButtonNumber)
